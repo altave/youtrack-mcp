@@ -25,6 +25,12 @@ logger = logging.getLogger(__name__)
 class BasicOperations:
     """Core CRUD operations for YouTrack issues."""
 
+    VCS_CHANGE_FIELDS = "id,date,version,text,urls,files,userName,author(login,name)"
+    ACTIVITY_FIELDS = (
+        "id,timestamp,author(login,name),category(id),field(id,name),targetMember,"
+        "target(id,idReadable,summary,text),added,removed"
+    )
+
     def __init__(self, issues_api, projects_api):
         """Initialize with API clients."""
         self.issues_api = issues_api
@@ -318,6 +324,89 @@ class BasicOperations:
             logger.exception(f"Error adding comment to issue {issue_id}")
             return format_json_response({"error": str(e)})
 
+    @sync_wrapper
+    def list_issue_activities(
+        self,
+        issue_id: str,
+        categories: str,
+        top: int = 50,
+        skip: int = 0,
+        reverse: bool = True,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        author: Optional[str] = None,
+        fields: Optional[str] = None,
+    ) -> str:
+        """
+        List the activity items of an issue (field changes, comments, VCS changes...).
+
+        FORMAT: list_issue_activities(issue_id="DEMO-123", categories="CustomFieldCategory")
+
+        YouTrack API: GET /api/issues/{issueID}/activities. The ``categories``
+        parameter is mandatory there; see
+        https://www.jetbrains.com/help/youtrack/devportal/api-entity-ActivityCategory.html
+
+        Args:
+            issue_id: The issue identifier (e.g., "DEMO-123")
+            categories: Comma-separated ActivityCategory ids, such as
+                CustomFieldCategory, CommentsCategory, VcsChangeCategory
+            top: Maximum number of items to return
+            skip: Number of items to skip
+            reverse: Newest first when True
+            start: Lower bound timestamp in epoch milliseconds
+            end: Upper bound timestamp in epoch milliseconds
+            author: Only activities by this user (login, id or "me")
+            fields: Override for the ``fields`` query parameter
+
+        Returns:
+            JSON string with the activity items
+        """
+        try:
+            params: Dict[str, Any] = {
+                "categories": categories,
+                "$top": int(top),
+                "$skip": int(skip),
+                "reverse": "true" if reverse else "false",
+                "fields": fields or self.ACTIVITY_FIELDS,
+            }
+            if start is not None:
+                params["start"] = str(start)
+            if end is not None:
+                params["end"] = str(end)
+            if author is not None:
+                params["author"] = str(author)
+
+            items = self.client.get(f"issues/{issue_id}/activities", params=params)
+            return format_json_response(items)
+        except Exception as e:
+            logger.exception(f"Error listing activities for issue {issue_id}")
+            return format_json_response({"error": str(e)})
+
+    @sync_wrapper
+    def get_issue_vcs_changes(self, issue_id: str, limit: int = 50) -> str:
+        """
+        List the VCS changes (commits) linked to an issue.
+
+        FORMAT: get_issue_vcs_changes(issue_id="DEMO-123", limit=20)
+
+        YouTrack API: GET /api/issues/{issueID}/vcsChanges.
+
+        Args:
+            issue_id: The issue identifier (e.g., "DEMO-123")
+            limit: Maximum number of changes to return
+
+        Returns:
+            JSON string with the VCS changes: commit hash (``version``),
+            message (``text``), commit URLs, date and author
+        """
+        try:
+            params = {"$top": int(limit), "fields": self.VCS_CHANGE_FIELDS}
+            items = self.client.get(f"issues/{issue_id}/vcsChanges", params=params)
+            return format_json_response(items)
+        except Exception as e:
+            logger.exception(f"Error getting VCS changes for issue {issue_id}")
+            return format_json_response({"error": str(e)})
+
     def get_tool_definitions(self) -> Dict[str, Dict[str, Any]]:
         """Get tool definitions for basic operation functions."""
         return {
@@ -358,6 +447,27 @@ class BasicOperations:
                 "parameter_descriptions": {
                     "issue_id": "Issue identifier like 'DEMO-123' or 'PROJECT-456'",
                     "text": "Comment text content"
+                }
+            },
+            "list_issue_activities": {
+                "description": "List the activity items of an issue: who changed which field and when, comments, attachments, VCS changes. categories is mandatory (comma-separated ActivityCategory ids). Example: list_issue_activities(issue_id='DEMO-123', categories='CustomFieldCategory', top=20)",
+                "parameter_descriptions": {
+                    "issue_id": "Issue identifier like 'DEMO-123'",
+                    "categories": "Comma-separated ActivityCategory ids, e.g. 'CustomFieldCategory', 'CommentsCategory', 'VcsChangeCategory'",
+                    "top": "Maximum number of items (default: 50)",
+                    "skip": "Number of items to skip (default: 0)",
+                    "reverse": "Newest first when true (default: true)",
+                    "start": "Lower bound timestamp in epoch milliseconds (optional)",
+                    "end": "Upper bound timestamp in epoch milliseconds (optional)",
+                    "author": "Only activities by this user: login, id or 'me' (optional)",
+                    "fields": "Override for the fields query parameter (optional)"
+                }
+            },
+            "get_issue_vcs_changes": {
+                "description": "List the commits linked to an issue, with hash, message, URLs, date and author. Example: get_issue_vcs_changes(issue_id='DEMO-123', limit=20)",
+                "parameter_descriptions": {
+                    "issue_id": "Issue identifier like 'DEMO-123'",
+                    "limit": "Maximum number of changes to return (default: 50)"
                 }
             }
         } 
