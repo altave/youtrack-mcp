@@ -646,10 +646,21 @@ class ResourcesTools:
             logger.exception(f"Error getting user: {user_id}")
             return json.dumps({"error": str(e)})
 
+    # Without an explicit fields parameter YouTrack returns only id and $type.
+    # customFields.value can be an enum, state or user, so ask for name and login.
+    SEARCH_ISSUE_FIELDS = (
+        "id,idReadable,summary,created,updated,resolved,"
+        "project(id,name,shortName),reporter(id,login,name),"
+        "customFields(id,name,value(id,name,login,presentation))"
+    )
+
     def search_issues(self, query: str) -> str:
         """Search issues as a resource."""
         try:
-            results = self.client.get("issues", params={"query": query, "$top": 100})
+            results = self.client.get(
+                "issues",
+                params={"query": query, "$top": 100, "fields": self.SEARCH_ISSUE_FIELDS},
+            )
 
             return json.dumps(
                 {
