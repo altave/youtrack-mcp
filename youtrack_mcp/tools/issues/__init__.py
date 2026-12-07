@@ -149,6 +149,35 @@ class IssueTools:
         """Add a comment to an issue."""
         return self.basic_operations.add_comment(issue_id, text)
 
+    def list_issue_activities(
+        self,
+        issue_id: str,
+        categories: str,
+        top: int = 50,
+        skip: int = 0,
+        reverse: bool = True,
+        start: Optional[str] = None,
+        end: Optional[str] = None,
+        author: Optional[str] = None,
+        fields: Optional[str] = None,
+    ) -> str:
+        """List the activity items of an issue."""
+        return self.basic_operations.list_issue_activities(
+            issue_id=issue_id,
+            categories=categories,
+            top=top,
+            skip=skip,
+            reverse=reverse,
+            start=start,
+            end=end,
+            author=author,
+            fields=fields,
+        )
+
+    def get_issue_vcs_changes(self, issue_id: str, limit: int = 50) -> str:
+        """List the VCS changes linked to an issue."""
+        return self.basic_operations.get_issue_vcs_changes(issue_id, limit)
+
     # === Linking Functions ===
     
     def link_issues(self, source_issue_id: str, target_issue_id: str, link_type: str) -> str:

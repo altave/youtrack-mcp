@@ -666,6 +666,12 @@ class TestResourcesToolsHelperMethods:
         assert len(search_data) == 1
         assert search_data[0]["summary"] == "Search Result"
 
+        # Without explicit fields YouTrack answers with id and $type only.
+        params = mock_client.get.call_args.kwargs["params"]
+        assert params["query"] == "project: DEMO"
+        assert params["fields"] == ResourcesTools.SEARCH_ISSUE_FIELDS
+        assert "summary" in params["fields"]
+
 
 class TestResourcesToolsClose:
     """Test close method."""

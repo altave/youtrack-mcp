@@ -586,3 +586,78 @@ class TestBasicOperations:
         # Assert
         assert "API Error" in result_data["error"]
         assert "Detailed error message" in result_data["error"] 
+
+class TestIssueActivitiesAndVcsChanges:
+    """Tests for list_issue_activities and get_issue_vcs_changes."""
+
+    def setup_method(self):
+        self.mock_issues_api = Mock()
+        self.mock_client = Mock()
+        self.mock_issues_api.client = self.mock_client
+        self.basic_ops = BasicOperations(self.mock_issues_api, Mock())
+
+    def test_list_issue_activities_builds_the_request(self):
+        self.mock_client.get.return_value = [{"id": "1-1", "category": {"id": "CustomFieldCategory"}}]
+
+        result = json.loads(
+            self.basic_ops.list_issue_activities(
+                "DEMO-123", "CustomFieldCategory", top=5, skip=2, reverse=False,
+                start="1000", end="2000", author="me",
+            )
+        )
+
+        assert result[0]["id"] == "1-1"
+        endpoint = self.mock_client.get.call_args.args[0]
+        params = self.mock_client.get.call_args.kwargs["params"]
+        assert endpoint == "issues/DEMO-123/activities"
+        assert params["categories"] == "CustomFieldCategory"
+        assert params["$top"] == 5
+        assert params["$skip"] == 2
+        assert params["reverse"] == "false"
+        assert params["start"] == "1000"
+        assert params["end"] == "2000"
+        assert params["author"] == "me"
+        assert params["fields"] == BasicOperations.ACTIVITY_FIELDS
+
+    def test_list_issue_activities_omits_unset_filters_and_honours_fields(self):
+        self.mock_client.get.return_value = []
+
+        self.basic_ops.list_issue_activities("DEMO-123", "CommentsCategory", fields="id")
+
+        params = self.mock_client.get.call_args.kwargs["params"]
+        assert params["reverse"] == "true"
+        assert params["fields"] == "id"
+        for key in ("start", "end", "author"):
+            assert key not in params
+
+    def test_list_issue_activities_api_error(self):
+        self.mock_client.get.side_effect = Exception("boom")
+
+        result = json.loads(self.basic_ops.list_issue_activities("DEMO-123", "CommentsCategory"))
+
+        assert result == {"error": "boom"}
+
+    def test_get_issue_vcs_changes(self):
+        change = {"id": "196-1", "version": "abc123", "text": "fix: thing (DEMO-123)",
+                  "urls": ["https://example.com/commit/abc123"]}
+        self.mock_client.get.return_value = [change]
+
+        result = json.loads(self.basic_ops.get_issue_vcs_changes("DEMO-123", limit=3))
+
+        assert result[0]["version"] == "abc123"
+        assert self.mock_client.get.call_args.args[0] == "issues/DEMO-123/vcsChanges"
+        params = self.mock_client.get.call_args.kwargs["params"]
+        assert params == {"$top": 3, "fields": BasicOperations.VCS_CHANGE_FIELDS}
+
+    def test_get_issue_vcs_changes_api_error(self):
+        self.mock_client.get.side_effect = Exception("boom")
+
+        result = json.loads(self.basic_ops.get_issue_vcs_changes("DEMO-123"))
+
+        assert result == {"error": "boom"}
+
+    def test_new_tools_are_defined(self):
+        definitions = self.basic_ops.get_tool_definitions()
+
+        assert "list_issue_activities" in definitions
+        assert "get_issue_vcs_changes" in definitions
