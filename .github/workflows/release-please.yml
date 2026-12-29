@@ -3,24 +3,27 @@ name: release-please
 on:
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write # identity for the token broker
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
     steps:
-      - name: Mint App token
+      - name: Get a short-lived token from the token broker
         id: app-token
-        uses: actions/create-github-app-token@v2
+        # About one hour. Access is set in altave/altave-platform,
+        # .github/chainguard/tools-youtrack-mcp-release.sts.yaml. Only a push to main gets a token.
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
-          app-id: ${{ vars.ALTAVE_DIGITAL_APP_ID }}
-          private-key: ${{ secrets.ALTAVE_DIGITAL_APP_PRIVATE_KEY }}
+          domain: token-broker-854300582645.us-central1.run.app
+          scope: altave
+          identity: tools-youtrack-mcp-release
 
       - name: Create release PR or GitHub release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
         with:
           token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
